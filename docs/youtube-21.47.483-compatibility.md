@@ -64,3 +64,15 @@ All tests used Desktop 2.4.0 + local v2.5.0-dev.5 MPP, exclusive selected patche
 | Above plus Captions, Custom font, Disable haptic feedback, Glass menus, Hide status bar, Miniplayer, Theme, Wide search bar, Player icon style, Navigation bar | 13/13 pass (8.9s) | 13/13 pass (11.3s) |
 
 The target split archive omits many language resources; resource injection logged warnings for unavailable locales. No runtime, signing, SDK verifier, fresh source build or release validation performed. No source defect reproduced yet. These 13 selected patches constitute 13/131 distinct declared YouTube patches (not a pass rate for the full bundle). Do not promote experimental status on this basis.
+
+## Validation round 2: full catalog on 21.47.483
+
+Morphe Desktop 2.4.0, Java 21, local MPP, all named YouTube patches explicitly enabled (including non-default patches), default options, exclusive selection, fingerprint uniqueness validation, continue-on-error, unsigned output. Universal patches tested separately to avoid conflating package identity modifications with the YouTube group.
+
+| Bundle / group | Applied | Failed | Rebuild | Archive CRC | Time |
+| --- | ---: | ---: | --- | --- | ---: |
+| v2.5.0-dev.5 YouTube | 131 | 0 | Pass | Pass | 13.7 s |
+| v2.5.0-dev.5 universal | 5 | 0 | Pass | Pass | 5.9 s |
+| v2.4.0 YouTube | 129 | 0 | Pass | Pass | 13.3 s |
+
+All three runs returned exit code 0 and success=true, with empty failedPatches arrays. Both YouTube groups produced 15 DEX files; universal group produced 10. Each YouTube run logged 75 missing-locale warnings because the input only includes English and Hebrew language splits. Universal run logged no warnings. CLI update check could not resolve raw.githubusercontent.com; local execution was unaffected. No source failure demonstrated by these tests; no code changes justified. These results cover static application and archive integrity only, not Android SDK verification, signing, installation, runtime behavior, every option permutation, or combined universal and YouTube groups. Maintain experimental status pending runtime evidence.
