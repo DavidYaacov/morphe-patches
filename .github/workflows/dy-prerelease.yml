@@ -1,0 +1,105 @@
+name: DY patch pre-release
+
+on:
+  push:
+    branches: [fix/youtube-21.47.483]
+    paths:
+      - '.github/workflows/dy-prerelease.yml'
+      - 'gradle.properties'
+  workflow_dispatch:
+
+concurrency:
+  group: dy-patch-prerelease
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'DavidYaacov/morphe-patches' && github.ref == 'refs/heads/fix/youtube-21.47.483'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: burrunan/gradle-cache-action@v3
+
+      - name: Check release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = //p' gradle.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-dydev\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Run upstream tests
+        timeout-minutes: 30
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew :patches:test :extensions:youtube:testDebugUnitTest :extensions:music:testDebugUnitTest --no-daemon
+
+      - name: Build Android bundle (last Gradle task)
+        timeout-minutes: 30
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew :patches:buildAndroid --no-daemon
+
+      - name: Verify bundle and prepare release metadata
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, pathlib, zipfile
+          version = os.environ["VERSION"]
+          bundle = pathlib.Path(f"patches/build/libs/patches-{version}.mpp")
+          with zipfile.ZipFile(bundle) as z:
+              assert z.testzip() is None, "Corrupt bundle"
+              manifest = z.read("META-INF/MANIFEST.MF").decode().replace("\r\n", "\n").replace("\n ", "")
+              assert f"Version: {version}\n" in manifest, manifest
+              assert "Name: DY Patches\n" in manifest, manifest
+              assert any(n.endswith(".dex") for n in z.namelist()), "Missing DEX"
+          repo = os.environ["GITHUB_REPOSITORY"]
+          metadata = {
+              "created_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
+              "description": "Unofficial DY test build. Runtime compatibility is not certified. Source revision: " + os.environ["GITHUB_SHA"],
+              "download_url": f"https://github.com/{repo}/releases/download/v{version}/patches-{version}.mpp",
+              "signature_download_url": "",
+              "version": version,
+          }
+          pathlib.Path("patches-bundle.json").write_text(json.dumps(metadata, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dy-patches-${{ steps.version.outputs.version }}
+          path: |
+            patches/build/libs/patches-${{ steps.version.outputs.version }}.mpp
+            patches-bundle.json
+          if-no-files-found: error
+
+      - name: Publish pre-release and update branch metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$GITHUB_REF_NAME"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          tag="v$VERSION"
+          bundle="patches/build/libs/patches-$VERSION.mpp"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite an immutable version."
+            exit 1
+          fi
+          gh release create "$tag" "$bundle" --target "$GITHUB_SHA" --prerelease --title "DY Patches $tag" --notes "Unofficial development build from $GITHUB_SHA. Runtime testing pending."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add patches-bundle.json
+          git commit -m "chore: publish DY metadata for $tag [skip ci]"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
