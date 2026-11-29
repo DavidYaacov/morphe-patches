@@ -10,12 +10,12 @@ group = "app.morphe"
 patches {
     about {
         // Pull request builds pass -PpatchesName to tell test builds apart from releases.
-        name = providers.gradleProperty("patchesName").getOrElse("Morphe Patches")
-        description = "Patches for Morphe"
-        source = "git@github.com:MorpheApp/morphe-patches.git"
-        author = "MorpheApp"
+        name = providers.gradleProperty("patchesName").getOrElse("DY Patches")
+        description = "Unofficial DY development build based on Morphe Patches"
+        source = "https://github.com/DavidYaacov/morphe-patches"
+        author = "MorpheApp contributors; DY fork"
         contact = "na"
-        website = "https://morphe.software"
+        website = "https://github.com/DavidYaacov/morphe-patches"
         license = "GNU General Public License v3.0, with additional GPL section 7 requirements"
     }
 }
